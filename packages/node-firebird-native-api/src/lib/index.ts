@@ -1,4 +1,5 @@
 import { Attachment, EventCallback, Master } from './cloop-gen';
+import { FbError } from 'node-firebird-driver';
 
 import * as os from 'os';
 
@@ -16,6 +17,7 @@ export function getDefaultLibraryFilename(): string {
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const native = require('bindings')('addon');
+native.setFbErrorConstructor(FbError);
 
 export const getMaster: (library: string) => Master = native.getMaster;
 export const disposeMaster: (master: Master) => boolean = native.disposeMaster;
@@ -30,4 +32,5 @@ export const queueEvent: (
 export const cancelEvent: (eventCallback: EventCallback) => Promise<void> = native.cancelEvent;
 
 export * from './cloop-gen';
-export * from './error';
+export { errorCodes, FbError } from 'node-firebird-driver';
+export type { FbStatus } from 'node-firebird-driver';

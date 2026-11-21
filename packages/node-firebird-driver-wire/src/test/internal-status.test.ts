@@ -64,19 +64,34 @@ describe('Firebird status vectors', () => {
   });
 
   test('formats multi-line Dynamic SQL token errors from imported core metadata', () => {
+    const buffer = statusVector([
+      ...gds(isc_dsql_error),
+      ...gds(isc_sqlerr),
+      ...numberArgument(-104),
+      ...gds(isc_dsql_token_unk_err),
+      ...numberArgument(1),
+      ...numberArgument(8),
+      ...gds(isc_random),
+      ...stringArgument('select'),
+    ]);
     expectFirebirdErrorMessage(
-      statusVector([
-        ...gds(isc_dsql_error),
-        ...gds(isc_sqlerr),
-        ...numberArgument(-104),
-        ...gds(isc_dsql_token_unk_err),
-        ...numberArgument(1),
-        ...numberArgument(8),
-        ...gds(isc_random),
-        ...stringArgument('select'),
-      ]),
+      buffer,
       'Dynamic SQL Error\n-SQL error code = -104\n-Token unknown - line 1, column 8\n-select',
     );
+
+    const status = parseStatusVector(buffer);
+    try {
+      assertSuccessfulResponse(status, 'Firebird operation failed');
+    } catch (error) {
+      const fbError = error as FirebirdWireError;
+      expect(fbError.errors).toEqual([isc_dsql_error, isc_sqlerr, isc_dsql_token_unk_err, isc_random]);
+      expect(fbError.status).toEqual([
+        { type: 'error', code: isc_dsql_error, args: [] },
+        { type: 'error', code: isc_sqlerr, args: [-104] },
+        { type: 'error', code: isc_dsql_token_unk_err, args: [1, 8] },
+        { type: 'error', code: isc_random, args: ['select'] },
+      ]);
+    }
   });
 
   test('falls back to raw detail for unknown GDS codes', () => {

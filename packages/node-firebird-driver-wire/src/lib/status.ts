@@ -1,4 +1,4 @@
-import { FbError, parseRawStatusVector } from 'node-firebird-driver';
+import { FbError, FbStatus } from 'node-firebird-driver';
 
 import { statusArgument } from './constants';
 import { errorMessagesByCode } from './error-messages';
@@ -31,9 +31,35 @@ export class FirebirdWireError extends FbError {
   readonly wireStatus: ParsedStatusVector;
 
   constructor(message: string, wireStatus: ParsedStatusVector) {
-    super(message, parseRawStatusVector(wireStatus.statusArguments as any));
+    super(message, buildFbStatus(wireStatus.statusArguments));
     this.wireStatus = wireStatus;
   }
+}
+
+function buildFbStatus(statusArguments: readonly StatusVectorArgument[]): FbStatus[] {
+  const result: FbStatus[] = [];
+  let current: { type: 'error' | 'warning'; code: number; args: (string | number)[] } | undefined;
+
+  for (const item of statusArguments) {
+    if (item.type === 'gds' || item.type === 'warning') {
+      if (current) {
+        result.push(current);
+      }
+      current = {
+        type: item.type === 'gds' ? 'error' : 'warning',
+        code: item.code,
+        args: [],
+      };
+    } else if (current) {
+      current.args.push(item.type === 'number' ? Number(item.value) : item.value);
+    }
+  }
+
+  if (current) {
+    result.push(current);
+  }
+
+  return result;
 }
 
 function formatDecodedStatus(status: ParsedStatusVector): string | undefined {

@@ -4916,6 +4916,7 @@ __metadata:
     globals: "npm:^17.6.0"
     node-addon-api: "npm:^8.8.0"
     node-cloop-gen: "npm:^1.0.1"
+    node-firebird-driver: "workspace:^"
     node-gyp: "npm:^12.3.0"
     prettier: "npm:^3.8.3"
     rimraf: "npm:^6.1.3"

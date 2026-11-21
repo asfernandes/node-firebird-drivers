@@ -199,6 +199,12 @@ export function runCommonTests(client: Client) {
           expect(error).toBeInstanceOf(FbError);
           const fbError = error as FbError;
           expect(fbError.errors).toContain(errorCodes.DSQL_ERROR);
+          expect(fbError.status).toEqual([
+            { type: 'error', code: errorCodes.DSQL_ERROR, args: [] },
+            { type: 'error', code: errorCodes.SQLERR, args: [-104] },
+            { type: 'error', code: errorCodes.DSQL_TOKEN_UNK_ERR, args: [1, 8] },
+            { type: 'error', code: errorCodes.RANDOM, args: ['select'] },
+          ]);
           expect(fbError.message).toBe(
             'Dynamic SQL Error\n' + '-SQL error code = -104\n' + '-Token unknown - line 1, column 8\n' + '-select',
           );

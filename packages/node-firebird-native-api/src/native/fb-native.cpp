@@ -46,9 +46,17 @@ static Napi::Object initAll(Napi::Env env, Napi::Object exports);
 
 static unordered_map<Master*, Handle> masterHandles;
 static unordered_map<Handle, unsigned> handleCounters;
+static Napi::FunctionReference fbErrorConstructor;
 
 
 //----------------------------------------------------------------------------
+
+
+static void setFbErrorConstructor(const Napi::CallbackInfo& info)
+{
+	fbErrorConstructor.Reset(info[0].As<Napi::Function>());
+	fbErrorConstructor.SuppressDestruct();
+}
 
 
 string formatStatus(fb::IStatus* status)
@@ -70,7 +78,7 @@ string formatStatus(fb::IStatus* status)
 }
 
 
-void parseStatusVector(const intptr_t* statusVector, std::vector<StatusArg>& args)
+static void parseStatusVector(const intptr_t* statusVector, std::vector<StatusItem>& items)
 {
 	if (!statusVector)
 		return;
@@ -82,93 +90,95 @@ void parseStatusVector(const intptr_t* statusVector, std::vector<StatusArg>& arg
 		if (tag == isc_arg_end || tag == 0)
 			break;
 
-		StatusArg arg;
-		if (tag == isc_arg_gds)
+		if (tag == isc_arg_gds || tag == isc_arg_warning)
 		{
 			intptr_t code = statusVector[i++];
 			if (code != 0)
 			{
-				arg.type = "error";
-				arg.code = static_cast<int>(code);
-				args.push_back(arg);
+				StatusItem item;
+				item.isWarning = (tag == isc_arg_warning);
+				item.code = static_cast<int>(code);
+				items.push_back(item);
 			}
 		}
-		else if (tag == isc_arg_warning)
-		{
-			intptr_t code = statusVector[i++];
-			if (code != 0)
-			{
-				arg.type = "warning";
-				arg.code = static_cast<int>(code);
-				args.push_back(arg);
-			}
-		}
-		else if (tag == isc_arg_string || tag == isc_arg_interpreted || tag == isc_arg_sql_state)
+		else if (tag == isc_arg_string || tag == isc_arg_interpreted)
 		{
 			const char* text = reinterpret_cast<const char*>(statusVector[i++]);
-			if (text)
+			if (text && !items.empty())
 			{
-				arg.type = "string";
+				StatusArg arg;
 				arg.strValue = text;
-				args.push_back(arg);
+				items.back().args.push_back(arg);
 			}
 		}
 		else if (tag == isc_arg_cstring)
 		{
 			intptr_t length = statusVector[i++];
 			const char* text = reinterpret_cast<const char*>(statusVector[i++]);
-			if (text)
+			if (text && !items.empty())
 			{
-				arg.type = "string";
+				StatusArg arg;
 				arg.strValue = std::string(text, length);
-				args.push_back(arg);
+				items.back().args.push_back(arg);
 			}
 		}
 		else if (tag == isc_arg_number)
 		{
 			intptr_t val = statusVector[i++];
-			arg.type = "number";
-			arg.numValue = static_cast<int>(val);
-			args.push_back(arg);
+			if (!items.empty())
+			{
+				StatusArg arg;
+				arg.isNumber = true;
+				arg.numValue = static_cast<int>(val);
+				items.back().args.push_back(arg);
+			}
 		}
 		else
-		{
 			i++;
-		}
 	}
 }
 
-void parseStatus(fb::IStatus* status, std::vector<StatusArg>& args)
+void parseStatus(fb::IStatus* status, std::vector<StatusItem>& items)
 {
 	if (!status)
 		return;
-	parseStatusVector(status->getErrors(), args);
-	parseStatusVector(status->getWarnings(), args);
+	parseStatusVector(status->getErrors(), items);
+	parseStatusVector(status->getWarnings(), items);
 }
 
-Napi::Array buildStatusVectorArray(const Napi::Env env, const std::vector<StatusArg>& args)
+static Napi::Array buildStatusArray(const Napi::Env env, const std::vector<StatusItem>& items)
 {
-	Napi::Array array = Napi::Array::New(env, args.size());
-	for (size_t i = 0; i < args.size(); ++i)
+	Napi::Array array = Napi::Array::New(env, items.size());
+
+	for (uint32_t i = 0; i < items.size(); ++i)
 	{
+		const auto& item = items[i];
 		Napi::Object obj = Napi::Object::New(env);
-		obj.Set("type", args[i].type);
-		if (args[i].type == "error" || args[i].type == "warning")
-			obj.Set("code", Napi::Number::New(env, args[i].code));
-		else if (args[i].type == "string")
-			obj.Set("value", Napi::String::New(env, args[i].strValue));
-		else if (args[i].type == "number")
-			obj.Set("value", Napi::Number::New(env, args[i].numValue));
+		obj.Set("type", item.isWarning ? "warning" : "error");
+		obj.Set("code", Napi::Number::New(env, item.code));
+
+		Napi::Array argsArray = Napi::Array::New(env, item.args.size());
+		for (uint32_t j = 0; j < item.args.size(); ++j)
+		{
+			const auto& arg = item.args[j];
+			argsArray[j] = arg.isNumber
+				? Napi::Value(Napi::Number::New(env, arg.numValue))
+				: Napi::Value(Napi::String::New(env, arg.strValue));
+		}
+
+		obj.Set("args", argsArray);
 		array[i] = obj;
 	}
+
 	return array;
 }
 
-void attachStatusProperties(const Napi::Env env, Napi::Error& err, fb::IStatus* status)
+Napi::Value createFbError(const Napi::Env env, const std::string& message, const std::vector<StatusItem>& items)
 {
-	std::vector<StatusArg> args;
-	parseStatus(status, args);
-	err.Value().Set("statusVector", buildStatusVectorArray(env, args));
+	if (!fbErrorConstructor.IsEmpty())
+		return fbErrorConstructor.New({Napi::String::New(env, message), buildStatusArray(env, items)});
+
+	return Napi::Error::New(env, message).Value();
 }
 
 void rethrowException(const Napi::Env env)
@@ -179,9 +189,9 @@ void rethrowException(const Napi::Env env)
 	}
 	catch (const fb::FbException& e)
 	{
-		auto err = Napi::Error::New(env, formatStatus(e.getStatus()).c_str());
-		attachStatusProperties(env, err, e.getStatus());
-		throw err;
+		std::vector<StatusItem> items;
+		parseStatus(e.getStatus(), items);
+		throw Napi::Error(env, createFbError(env, formatStatus(e.getStatus()), items));
 	}
 	catch (...)
 	{
@@ -618,6 +628,9 @@ static Napi::Object initAll(Napi::Env env, Napi::Object exports)
 	Napi::HandleScope scope(env);
 
 	initClasses(env, exports);
+
+	Napi::Function setFbErrorConstructorFunction = Napi::Function::New(env, setFbErrorConstructor, "setFbErrorConstructor");
+	exports.Set("setFbErrorConstructor", setFbErrorConstructorFunction);
 
 	Napi::Function getMasterFunction = Napi::Function::New(env, getMaster, "getMaster");
 	exports.Set("getMaster", getMasterFunction);

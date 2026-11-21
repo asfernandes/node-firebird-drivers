@@ -8,6 +8,8 @@ import {
   Batch,
   BatchCompletionState,
   disposeMaster,
+  errorCodes,
+  FbError,
   getDefaultLibraryFilename,
   getMaster,
   Master,
@@ -331,7 +333,10 @@ describe('node-firebird-native-api', () => {
               attachment.executeSync(status, transaction, 0, stmt3, 3, undefined, undefined, undefined, undefined);
             } catch (e) {
               error = e as Error;
-              expect(error.message).toBe(
+              expect(error).toBeInstanceOf(FbError);
+              const fbError = error as FbError;
+              expect(fbError.errors).toContain(errorCodes.DSQL_ERROR);
+              expect(fbError.message).toBe(
                 'Dynamic SQL Error\n' + '-SQL error code = -104\n' + '-Unexpected end of command - line 1, column 1',
               );
             }
@@ -379,7 +384,10 @@ describe('node-firebird-native-api', () => {
               );
             } catch (e) {
               error = e as Error;
-              expect(error.message).toBe(
+              expect(error).toBeInstanceOf(FbError);
+              const fbError = error as FbError;
+              expect(fbError.errors).toContain(errorCodes.DSQL_ERROR);
+              expect(fbError.message).toBe(
                 'Dynamic SQL Error\n' + '-SQL error code = -104\n' + '-Unexpected end of command - line 1, column 1',
               );
             }
