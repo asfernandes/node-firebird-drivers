@@ -1,3 +1,5 @@
+import { FbError, FbStatus } from 'node-firebird-driver';
+
 import { statusArgument } from './constants';
 import { errorMessagesByCode } from './error-messages';
 
@@ -24,14 +26,40 @@ export type StatusVectorArgument =
   | { readonly type: 'warning'; readonly code: number }
   | { readonly type: 'string' | 'interpreted' | 'number'; readonly value: string };
 
-export class FirebirdWireError extends Error {
-  constructor(
-    message: string,
-    readonly status: ParsedStatusVector,
-  ) {
-    super(message);
-    this.name = 'FirebirdWireError';
+export class FirebirdWireError extends FbError {
+  override readonly name = 'FirebirdWireError';
+  readonly wireStatus: ParsedStatusVector;
+
+  constructor(message: string, wireStatus: ParsedStatusVector) {
+    super(message, buildFbStatus(wireStatus.statusArguments));
+    this.wireStatus = wireStatus;
   }
+}
+
+function buildFbStatus(statusArguments: readonly StatusVectorArgument[]): FbStatus[] {
+  const result: FbStatus[] = [];
+  let current: { type: 'error' | 'warning'; code: number; args: (string | number)[] } | undefined;
+
+  for (const item of statusArguments) {
+    if (item.type === 'gds' || item.type === 'warning') {
+      if (current) {
+        result.push(current);
+      }
+      current = {
+        type: item.type === 'gds' ? 'error' : 'warning',
+        code: item.code,
+        args: [],
+      };
+    } else if (current) {
+      current.args.push(item.type === 'number' ? Number(item.value) : item.value);
+    }
+  }
+
+  if (current) {
+    result.push(current);
+  }
+
+  return result;
 }
 
 function formatDecodedStatus(status: ParsedStatusVector): string | undefined {

@@ -42,6 +42,7 @@
     "@types/node": "^25.9.1",
     "bindings": "^1.5.0",
     "node-addon-api": "^8.8.0",
+    "node-firebird-driver": "workspace:^",
     "node-gyp": "^12.3.0"
   },
   "devDependencies": {

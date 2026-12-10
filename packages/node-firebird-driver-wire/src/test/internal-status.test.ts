@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'vitest';
 
+import { errorCodes, FbError } from 'node-firebird-driver';
 import { statusArgument } from '../lib/constants';
 import { FirebirdWireError, assertSuccessfulResponse, parseStatusVector } from '../lib/status';
 
-const isc_cancelled = 335544794;
-const isc_dsql_error = 335544569;
-const isc_sqlerr = 335544436;
-const isc_dsql_token_unk_err = 335544634;
-const isc_random = 335544382;
-const isc_io_error = 335544344;
+const {
+  CANCELLED: isc_cancelled,
+  DSQL_ERROR: isc_dsql_error,
+  SQLERR: isc_sqlerr,
+  DSQL_TOKEN_UNK_ERR: isc_dsql_token_unk_err,
+  RANDOM: isc_random,
+  IO_ERROR: isc_io_error,
+} = errorCodes;
 
 function int32(value: number): Buffer {
   const buffer = Buffer.alloc(4);
@@ -61,19 +64,37 @@ describe('Firebird status vectors', () => {
   });
 
   test('formats multi-line Dynamic SQL token errors from imported core metadata', () => {
+    const buffer = statusVector([
+      ...gds(isc_dsql_error),
+      ...gds(isc_sqlerr),
+      ...numberArgument(-104),
+      ...gds(isc_dsql_token_unk_err),
+      ...numberArgument(1),
+      ...numberArgument(8),
+      ...gds(isc_random),
+      ...stringArgument('select'),
+    ]);
     expectFirebirdErrorMessage(
-      statusVector([
-        ...gds(isc_dsql_error),
-        ...gds(isc_sqlerr),
-        ...numberArgument(-104),
-        ...gds(isc_dsql_token_unk_err),
-        ...numberArgument(1),
-        ...numberArgument(8),
-        ...gds(isc_random),
-        ...stringArgument('select'),
-      ]),
+      buffer,
       'Dynamic SQL Error\n-SQL error code = -104\n-Token unknown - line 1, column 8\n-select',
     );
+
+    let error: unknown;
+    try {
+      assertSuccessfulResponse(parseStatusVector(buffer), 'Firebird operation failed');
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error).toBeInstanceOf(FbError);
+    const fbError = error as FirebirdWireError;
+    expect(fbError.errors).toEqual([isc_dsql_error, isc_sqlerr, isc_dsql_token_unk_err, isc_random]);
+    expect(fbError.status).toEqual([
+      { type: 'error', code: isc_dsql_error, args: [] },
+      { type: 'error', code: isc_sqlerr, args: [-104] },
+      { type: 'error', code: isc_dsql_token_unk_err, args: [1, 8] },
+      { type: 'error', code: isc_random, args: ['select'] },
+    ]);
   });
 
   test('falls back to raw detail for unknown GDS codes', () => {

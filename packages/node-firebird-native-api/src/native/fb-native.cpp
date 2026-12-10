@@ -46,9 +46,17 @@ static Napi::Object initAll(Napi::Env env, Napi::Object exports);
 
 static unordered_map<Master*, Handle> masterHandles;
 static unordered_map<Handle, unsigned> handleCounters;
+static Napi::FunctionReference fbErrorConstructor;
 
 
 //----------------------------------------------------------------------------
+
+
+static void setFbErrorConstructor(const Napi::CallbackInfo& info)
+{
+	fbErrorConstructor.Reset(info[0].As<Napi::Function>());
+	fbErrorConstructor.SuppressDestruct();
+}
 
 
 string formatStatus(fb::IStatus* status)
@@ -70,6 +78,109 @@ string formatStatus(fb::IStatus* status)
 }
 
 
+static void parseStatusVector(const intptr_t* statusVector, std::vector<StatusItem>& items)
+{
+	if (!statusVector)
+		return;
+
+	int i = 0;
+	while (true)
+	{
+		intptr_t tag = statusVector[i++];
+		if (tag == isc_arg_end || tag == 0)
+			break;
+
+		if (tag == isc_arg_gds || tag == isc_arg_warning)
+		{
+			intptr_t code = statusVector[i++];
+			if (code != 0)
+			{
+				StatusItem item;
+				item.isWarning = (tag == isc_arg_warning);
+				item.code = static_cast<int>(code);
+				items.push_back(item);
+			}
+		}
+		else if (tag == isc_arg_string || tag == isc_arg_interpreted)
+		{
+			const char* text = reinterpret_cast<const char*>(statusVector[i++]);
+			if (text && !items.empty())
+			{
+				StatusArg arg;
+				arg.strValue = text;
+				items.back().args.push_back(arg);
+			}
+		}
+		else if (tag == isc_arg_cstring)
+		{
+			intptr_t length = statusVector[i++];
+			const char* text = reinterpret_cast<const char*>(statusVector[i++]);
+			if (text && !items.empty())
+			{
+				StatusArg arg;
+				arg.strValue = std::string(text, length);
+				items.back().args.push_back(arg);
+			}
+		}
+		else if (tag == isc_arg_number)
+		{
+			intptr_t val = statusVector[i++];
+			if (!items.empty())
+			{
+				StatusArg arg;
+				arg.isNumber = true;
+				arg.numValue = static_cast<int>(val);
+				items.back().args.push_back(arg);
+			}
+		}
+		else
+			i++;
+	}
+}
+
+void parseStatus(fb::IStatus* status, std::vector<StatusItem>& items)
+{
+	if (!status)
+		return;
+	parseStatusVector(status->getErrors(), items);
+	parseStatusVector(status->getWarnings(), items);
+}
+
+static Napi::Array buildStatusArray(const Napi::Env env, const std::vector<StatusItem>& items)
+{
+	Napi::Array array = Napi::Array::New(env, items.size());
+
+	for (uint32_t i = 0; i < items.size(); ++i)
+	{
+		const auto& item = items[i];
+		Napi::Object obj = Napi::Object::New(env);
+		obj.Set("type", item.isWarning ? "warning" : "error");
+		obj.Set("code", Napi::Number::New(env, item.code));
+
+		Napi::Array argsArray = Napi::Array::New(env, item.args.size());
+		for (uint32_t j = 0; j < item.args.size(); ++j)
+		{
+			const auto& arg = item.args[j];
+			argsArray[j] = arg.isNumber
+				? Napi::Value(Napi::Number::New(env, arg.numValue))
+				: Napi::Value(Napi::String::New(env, arg.strValue));
+		}
+
+		obj.Set("args", argsArray);
+		array[i] = obj;
+	}
+
+	return array;
+}
+
+Napi::Value createFbError(const Napi::Env env, const std::string& message, const std::vector<StatusItem>& items)
+{
+	if (!fbErrorConstructor.IsEmpty())
+		return fbErrorConstructor.New({Napi::String::New(env, message), buildStatusArray(env, items)});
+
+	return Napi::Error::New(env, message).Value();
+}
+
 void rethrowException(const Napi::Env env)
 {
 	try
@@ -78,7 +189,9 @@ void rethrowException(const Napi::Env env)
 	}
 	catch (const fb::FbException& e)
 	{
-		throw Napi::Error::New(env, formatStatus(e.getStatus()).c_str());
+		std::vector<StatusItem> items;
+		parseStatus(e.getStatus(), items);
+		throw Napi::Error(env, createFbError(env, formatStatus(e.getStatus()), items));
 	}
 	catch (...)
 	{
@@ -515,6 +628,9 @@ static Napi::Object initAll(Napi::Env env, Napi::Object exports)
 	Napi::HandleScope scope(env);
 
 	initClasses(env, exports);
+
+	Napi::Function setFbErrorConstructorFunction = Napi::Function::New(env, setFbErrorConstructor, "setFbErrorConstructor");
+	exports.Set("setFbErrorConstructor", setFbErrorConstructorFunction);
 
 	Napi::Function getMasterFunction = Napi::Function::New(env, getMaster, "getMaster");
 	exports.Set("getMaster", getMasterFunction);
