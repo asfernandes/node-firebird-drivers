@@ -58,4 +58,54 @@ describe('packed message helpers', () => {
       await once(server, 'close');
     }
   });
+
+  test('round-trips an INT64 column through packed wire format', async () => {
+    const column: StatementColumn = {
+      alias: 'B',
+      field: 'B',
+      relation: 'T1',
+      type: sqlTypes.SQL_INT64,
+      originalType: sqlTypes.SQL_INT64,
+      subType: 0,
+      charSet: 0,
+      scale: 0,
+      length: 8,
+      nullable: false,
+      offset: 0,
+      nullOffset: 8,
+    };
+
+    const message = Buffer.alloc(10);
+    const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
+    view.setBigInt64(column.offset, -9007199254740993n, true);
+    view.setInt16(column.nullOffset, 0, true);
+
+    const packed = buildPackedMessage([column], message.length, message);
+    // XDR: 4-byte null bitmap (padded), then the value as a big-endian hyper
+    expect(packed.readBigInt64BE(4)).toBe(-9007199254740993n);
+
+    const server = createServer((socket) => {
+      socket.end(packed);
+    });
+
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('Could not determine test server address.');
+    }
+
+    const socket = connect(address.port, '127.0.0.1');
+    await once(socket, 'connect');
+
+    try {
+      const decoded = await readPackedMessageBuffer(new SocketChannel(socket), [column], message.length);
+      expect(decoded).toEqual(message);
+    } finally {
+      socket.destroy();
+      server.close();
+      await once(server, 'close');
+    }
+  });
 });

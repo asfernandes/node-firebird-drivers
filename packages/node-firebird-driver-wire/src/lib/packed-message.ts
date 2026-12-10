@@ -52,6 +52,12 @@ export async function readPackedMessageBuffer(
         view.setInt16(column.offset + 6, decodeTimeZoneOffset(await readXdrInt32(channel)), LITTLE_ENDIAN);
         break;
 
+      case sqlTypes.SQL_INT64: {
+        const value = await channel.readExactly(8);
+        view.setBigInt64(column.offset, value.readBigInt64BE(0), LITTLE_ENDIAN);
+        break;
+      }
+
       case sqlTypes.SQL_DOUBLE: {
         const value = await channel.readExactly(8);
         view.setFloat64(column.offset, value.readDoubleBE(0), LITTLE_ENDIAN);
@@ -129,6 +135,13 @@ export function buildPackedMessage(
         writer.writeInt32(valueLength);
         writer.writeBytes(source.subarray(column.offset + 2, column.offset + 2 + valueLength));
         writer.writeAlignment(valueLength);
+        break;
+      }
+
+      case sqlTypes.SQL_INT64: {
+        const buffer = Buffer.alloc(8);
+        buffer.writeBigInt64BE(view.getBigInt64(column.offset, LITTLE_ENDIAN), 0);
+        writer.writeBytes(buffer);
         break;
       }
 

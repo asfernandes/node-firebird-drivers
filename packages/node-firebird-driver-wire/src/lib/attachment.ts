@@ -48,6 +48,7 @@ export class AttachmentImpl extends AbstractAttachment {
   ): Promise<AttachmentImpl> {
     const attachment = new AttachmentImpl(client);
     attachment.charSetForNONE = options?.charSetForNONE ?? 'utf8';
+    attachment.int64AsBigInt = options?.int64AsBigInt ?? false;
 
     const parsed = parseDatabaseUri(uri);
     const username = options?.username ?? process.env.ISC_USER ?? '';
@@ -60,6 +61,7 @@ export class AttachmentImpl extends AbstractAttachment {
       password,
       timeoutMs: client.wireOptions.timeoutMs,
       statementTimeoutMs: client.wireOptions.statementTimeoutMs,
+      int64AsBigInt: attachment.int64AsBigInt,
     });
 
     const dpb = createDpb(options);

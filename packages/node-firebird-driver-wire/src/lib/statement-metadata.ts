@@ -3,7 +3,12 @@ import { commonInfo, sqlTypes, statementInfo } from 'node-firebird-driver/dist/l
 import { blr } from './constants';
 import { MutableStatementColumn, StatementColumn, StatementMetadata } from './protocol-types';
 
-export function parseStatementMetadata(data: Buffer): StatementMetadata {
+export interface StatementMetadataOptions {
+  /** Keep BIGINT (scale 0) columns as SQL_INT64 instead of DOUBLE PRECISION. */
+  readonly int64AsBigInt?: boolean;
+}
+
+export function parseStatementMetadata(data: Buffer, options?: StatementMetadataOptions): StatementMetadata {
   const inputColumns: MutableStatementColumn[] = [];
   const outputColumns: MutableStatementColumn[] = [];
   let statementType = 0;
@@ -167,8 +172,9 @@ export function parseStatementMetadata(data: Buffer): StatementMetadata {
     }
   }
 
-  const normalizedInputColumns = normalizeColumns(inputColumns);
-  const normalizedOutputColumns = normalizeColumns(outputColumns);
+  const int64AsBigInt = options?.int64AsBigInt ?? false;
+  const normalizedInputColumns = normalizeColumns(inputColumns, int64AsBigInt);
+  const normalizedOutputColumns = normalizeColumns(outputColumns, int64AsBigInt);
   const inputFormat = buildMessageFormat(normalizedInputColumns);
   const outputFormat = buildMessageFormat(normalizedOutputColumns);
 
@@ -243,7 +249,10 @@ function readLittleEndianInteger(buffer: Buffer, offset: number, length: number)
   return value;
 }
 
-function normalizeColumns(columns: readonly MutableStatementColumn[]): MutableStatementColumn[] {
+function normalizeColumns(
+  columns: readonly MutableStatementColumn[],
+  int64AsBigInt: boolean,
+): MutableStatementColumn[] {
   return columns.map((column) => {
     const normalized = { ...column };
 
@@ -252,10 +261,15 @@ function normalizeColumns(columns: readonly MutableStatementColumn[]): MutableSt
         normalized.type = sqlTypes.SQL_VARYING;
         break;
 
+      case sqlTypes.SQL_INT64:
       case sqlTypes.SQL_SHORT:
       case sqlTypes.SQL_LONG:
-      case sqlTypes.SQL_INT64:
       case sqlTypes.SQL_FLOAT:
+        // With int64AsBigInt, BIGINT (scale 0) stays INT64 and is read as bigint.
+        if (normalized.type === sqlTypes.SQL_INT64 && int64AsBigInt && normalized.scale === 0) {
+          normalized.length = 8;
+          break;
+        }
         normalized.type = sqlTypes.SQL_DOUBLE;
         normalized.subType = 0;
         normalized.scale = 0;

@@ -356,6 +356,30 @@ export type ItemReader = (
   buffer: Uint8Array,
 ) => Promise<any>;
 
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
+
+/** Converts a BIGINT parameter value to a 64-bit bigint, refusing what it cannot hold exactly. */
+function toInt64(value: unknown): bigint {
+  let n: bigint;
+
+  if (typeof value === 'bigint') {
+    n = value;
+  } else if (typeof value === 'number' && Number.isInteger(value)) {
+    n = BigInt(value);
+  } else if (typeof value === 'string' && /^\s*[-+]?\d+\s*$/.test(value)) {
+    n = BigInt(value.trim());
+  } else {
+    throw new TypeError(`Cannot convert ${typeof value} value '${String(value)}' to BIGINT.`);
+  }
+
+  if (n < INT64_MIN || n > INT64_MAX) {
+    throw new RangeError(`Value ${n} is out of the BIGINT range.`);
+  }
+
+  return n;
+}
+
 /** Creates a data reader. */
 export function createDataReader(descriptors: Descriptor[]): DataReader {
   const mappers = new Array<ItemReader>(descriptors.length);
@@ -400,6 +424,10 @@ export function createDataReader(descriptors: Descriptor[]): DataReader {
 				case sqlTypes.SQL_FLOAT:
 					return dataView.getFloat32(descriptor.offset, littleEndian);
 				***/
+
+        // Only kept as SQL_INT64 (scale 0) with the int64AsBigInt option.
+        case sqlTypes.SQL_INT64:
+          return dataView.getBigInt64(descriptor.offset, littleEndian);
 
         case sqlTypes.SQL_DOUBLE:
           return dataView.getFloat64(descriptor.offset, littleEndian);
@@ -639,6 +667,11 @@ export function createDataWriter(descriptors: Descriptor[]): DataWriter {
 					dataView.setFloat32(descriptor.offset, value, littleEndian);
 					break;
 				***/
+
+        // Only kept as SQL_INT64 (scale 0) with the int64AsBigInt option.
+        case sqlTypes.SQL_INT64:
+          dataView.setBigInt64(descriptor.offset, toInt64(value), littleEndian);
+          break;
 
         case sqlTypes.SQL_DOUBLE:
           dataView.setFloat64(descriptor.offset, value, littleEndian);
