@@ -23,6 +23,7 @@ export abstract class AbstractAttachment implements Attachment {
   statements = new Set<AbstractStatement>();
   transactions = new Set<AbstractTransaction>();
   charSetForNONE = 'utf8';
+  int64AsBigInt = false;
 
   /** Default transaction options. */
   defaultTransactionOptions?: TransactionOptions;

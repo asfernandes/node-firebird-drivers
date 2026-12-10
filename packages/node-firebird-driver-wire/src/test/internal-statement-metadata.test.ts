@@ -9,11 +9,12 @@ function numericInfoItem(item: number, value: number): Buffer {
   return Buffer.concat([Buffer.from([item, 4, 0]), payload]);
 }
 
-function describedColumnInfo(type: number, subType: number, length: number): Buffer {
+function describedColumnInfo(type: number, subType: number, length: number, scale = 0): Buffer {
   return Buffer.concat([
     numericInfoItem(statementInfo.sqlSqldaSeq, 1),
     numericInfoItem(statementInfo.sqlType, type),
     numericInfoItem(statementInfo.sqlSubType, subType),
+    numericInfoItem(statementInfo.sqlScale, scale),
     numericInfoItem(statementInfo.sqlLength, length),
     Buffer.from([statementInfo.sqlDescribeEnd]),
   ]);
@@ -61,5 +62,26 @@ describe('statement metadata', () => {
     );
 
     expect([...metadata.inputBlr]).toEqual([5, 2, 4, 0, 2, 0, 38, 0, 0, 10, 0, 7, 0, 255, 76]);
+  });
+
+  test('reads BIGINT as DOUBLE PRECISION unless int64AsBigInt is set', () => {
+    const info = (scale: number) =>
+      Buffer.concat([
+        Buffer.from([statementInfo.sqlSelect]),
+        numericInfoItem(statementInfo.sqlDescribeVars, 1),
+        describedColumnInfo(sqlTypes.SQL_INT64, 0, 8, scale),
+        Buffer.from([commonInfo.end]),
+      ]);
+
+    expect(parseStatementMetadata(info(0)).outputColumns[0].type).toBe(sqlTypes.SQL_DOUBLE);
+
+    const exact = parseStatementMetadata(info(0), { int64AsBigInt: true });
+    expect(exact.outputColumns[0]).toMatchObject({ type: sqlTypes.SQL_INT64, scale: 0, length: 8 });
+    // blr_int64 (16) with scale 0
+    expect([...exact.outputBlr].slice(6, 8)).toEqual([16, 0]);
+
+    // Scaled NUMERIC stays a double.
+    const scaled = parseStatementMetadata(info(-2), { int64AsBigInt: true });
+    expect(scaled.outputColumns[0].type).toBe(sqlTypes.SQL_DOUBLE);
   });
 });

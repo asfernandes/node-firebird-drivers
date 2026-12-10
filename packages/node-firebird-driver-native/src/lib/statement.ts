@@ -48,8 +48,16 @@ export class StatementImpl extends AbstractStatement {
 
       statement.hasResultSet = (statement.statementHandle!.getFlagsSync(status) & fb.Statement.FLAG_HAS_CURSOR) != 0;
 
-      statement.inMetadata = fixMetadata(status, await statement.statementHandle!.getInputMetadataAsync(status));
-      statement.outMetadata = fixMetadata(status, await statement.statementHandle!.getOutputMetadataAsync(status));
+      statement.inMetadata = fixMetadata(
+        status,
+        await statement.statementHandle!.getInputMetadataAsync(status),
+        attachment.int64AsBigInt,
+      );
+      statement.outMetadata = fixMetadata(
+        status,
+        await statement.statementHandle!.getOutputMetadataAsync(status),
+        attachment.int64AsBigInt,
+      );
 
       if (statement.inMetadata) {
         statement.inBuffer = new Uint8Array(statement.inMetadata.getMessageLengthSync(status));

@@ -1142,6 +1142,55 @@ export function runCommonTests(client: Client) {
         }
       });
 
+      test('int64AsBigInt reads and writes BIGINT as exact bigint', async () => {
+        const filename = getDriverTestDatabaseUri(testConfig, 'ResultSet-int64-as-bigint.fdb');
+        const big = 9007199254740993n; // 2^53 + 1: not representable as a double
+
+        {
+          const attachment = await client.createDatabase(filename);
+          const transaction = await attachment.startTransaction();
+          await attachment.execute(
+            transaction,
+            'create table t1 (id integer, b bigint, n numeric(18, 2), i integer, d decimal(18, 0))',
+          );
+          await transaction.commitRetaining();
+          await attachment.execute(transaction, `insert into t1 values (1, ${big}, 1.25, 7, ${big})`);
+          await transaction.commit();
+
+          // Default: unchanged, every integer is a number.
+          const tx2 = await attachment.startTransaction();
+          const row = await attachment.executeSingleton(tx2, 'select b, n, i from t1 where id = 1');
+          expect(typeof row[0]).toBe('number');
+          expect(row[1]).toBe(1.25);
+          expect(row[2]).toBe(7);
+          await tx2.commit();
+          await attachment.disconnect();
+        }
+
+        {
+          const attachment = await client.connect(filename, { int64AsBigInt: true });
+          const transaction = await attachment.startTransaction();
+
+          const row = await attachment.executeSingleton(transaction, 'select b, n, i, d from t1 where id = 1');
+          // BIGINT and NUMERIC/DECIMAL(18, 0) are exact; scaled NUMERIC and INTEGER stay numbers.
+          expect(row).toEqual([big, 1.25, 7, big]);
+
+          await attachment.execute(transaction, 'insert into t1 (id, b) values (?, ?)', [2, -big]);
+          await attachment.execute(transaction, 'insert into t1 (id, b) values (?, ?)', [3, 42]);
+          await attachment.execute(transaction, 'insert into t1 (id, b) values (?, ?)', [4, '-9223372036854775808']);
+          const rows = await attachment.executeQuery(transaction, 'select b from t1 where id > 1 order by id');
+          expect(await rows.fetch()).toEqual([[-big], [42n], [-(2n ** 63n)]]);
+          await rows.close();
+
+          const count = await attachment.executeSingleton(transaction, 'select count(*) from t1 where b = ?', [big]);
+          // count(*) is a BIGINT too
+          expect(count[0]).toBe(1n);
+
+          await transaction.commit();
+          await attachment.dropDatabase();
+        }
+      });
+
       test('OCTETS charset preserves raw bytes for read/write', async () => {
         const filename = getDriverTestDatabaseUri(testConfig, 'ResultSet-octets-charset.fdb');
 

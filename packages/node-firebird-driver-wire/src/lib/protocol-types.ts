@@ -7,6 +7,8 @@ export interface WireProtocolOptions {
   readonly password: string;
   readonly timeoutMs?: number;
   readonly statementTimeoutMs?: number;
+  /** Keep BIGINT (scale 0) columns as SQL_INT64, read as bigint. */
+  readonly int64AsBigInt?: boolean;
 }
 
 export interface AttachmentHandle {
