@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { errorCodes } from 'node-firebird-driver';
+import { errorCodes, FbError } from 'node-firebird-driver';
 import { statusArgument } from '../lib/constants';
 import { FirebirdWireError, assertSuccessfulResponse, parseStatusVector } from '../lib/status';
 
@@ -79,19 +79,22 @@ describe('Firebird status vectors', () => {
       'Dynamic SQL Error\n-SQL error code = -104\n-Token unknown - line 1, column 8\n-select',
     );
 
-    const status = parseStatusVector(buffer);
+    let error: unknown;
     try {
-      assertSuccessfulResponse(status, 'Firebird operation failed');
-    } catch (error) {
-      const fbError = error as FirebirdWireError;
-      expect(fbError.errors).toEqual([isc_dsql_error, isc_sqlerr, isc_dsql_token_unk_err, isc_random]);
-      expect(fbError.status).toEqual([
-        { type: 'error', code: isc_dsql_error, args: [] },
-        { type: 'error', code: isc_sqlerr, args: [-104] },
-        { type: 'error', code: isc_dsql_token_unk_err, args: [1, 8] },
-        { type: 'error', code: isc_random, args: ['select'] },
-      ]);
+      assertSuccessfulResponse(parseStatusVector(buffer), 'Firebird operation failed');
+    } catch (e) {
+      error = e;
     }
+
+    expect(error).toBeInstanceOf(FbError);
+    const fbError = error as FirebirdWireError;
+    expect(fbError.errors).toEqual([isc_dsql_error, isc_sqlerr, isc_dsql_token_unk_err, isc_random]);
+    expect(fbError.status).toEqual([
+      { type: 'error', code: isc_dsql_error, args: [] },
+      { type: 'error', code: isc_sqlerr, args: [-104] },
+      { type: 'error', code: isc_dsql_token_unk_err, args: [1, 8] },
+      { type: 'error', code: isc_random, args: ['select'] },
+    ]);
   });
 
   test('falls back to raw detail for unknown GDS codes', () => {
