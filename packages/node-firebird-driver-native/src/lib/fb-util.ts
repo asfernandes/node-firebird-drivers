@@ -1,7 +1,20 @@
 import { charSets, sqlTypes, Descriptor } from 'node-firebird-driver/dist/lib/impl';
 export * from 'node-firebird-driver/dist/lib/impl';
 
+import { FbError } from 'node-firebird-driver';
+
 import * as fb from 'node-firebird-native-api';
+
+/** Converts an error thrown by the native API to FbError. Errors not raised by Firebird are returned unchanged. */
+export function toFbError(error: unknown): unknown {
+  if (error instanceof FbError) {
+    return error;
+  }
+
+  const { message, status } = (error ?? {}) as Partial<fb.StatusError>;
+
+  return Array.isArray(status) ? new FbError(message ?? '', status) : error;
+}
 
 /** Fix metadata descriptors to types we want to read. */
 export function fixMetadata(status: fb.Status, metadata?: fb.MessageMetadata): fb.MessageMetadata | undefined {

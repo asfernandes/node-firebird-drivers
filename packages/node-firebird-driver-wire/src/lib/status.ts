@@ -26,16 +26,6 @@ export type StatusVectorArgument =
   | { readonly type: 'warning'; readonly code: number }
   | { readonly type: 'string' | 'interpreted' | 'number'; readonly value: string };
 
-export class FirebirdWireError extends FbError {
-  override readonly name = 'FirebirdWireError';
-  readonly wireStatus: ParsedStatusVector;
-
-  constructor(message: string, wireStatus: ParsedStatusVector) {
-    super(message, buildFbStatus(wireStatus.statusArguments));
-    this.wireStatus = wireStatus;
-  }
-}
-
 function buildFbStatus(statusArguments: readonly StatusVectorArgument[]): FbStatus[] {
   const result: FbStatus[] = [];
   let current: { type: 'error' | 'warning'; code: number; args: (string | number)[] } | undefined;
@@ -206,7 +196,7 @@ export function assertSuccessfulResponse(status: ParsedStatusVector, fallbackMes
   const knownStatus = formatDecodedStatus(status);
 
   if (knownStatus) {
-    throw new FirebirdWireError(knownStatus, status);
+    throw new FbError(knownStatus, buildFbStatus(status.statusArguments));
   }
 
   const detailParts: string[] = [];
@@ -219,8 +209,8 @@ export function assertSuccessfulResponse(status: ParsedStatusVector, fallbackMes
     detailParts.push(status.messages.join(' | '));
   }
 
-  throw new FirebirdWireError(
+  throw new FbError(
     detailParts.length > 0 ? `${fallbackMessage}: ${detailParts.join(' | ')}` : fallbackMessage,
-    status,
+    buildFbStatus(status.statusArguments),
   );
 }

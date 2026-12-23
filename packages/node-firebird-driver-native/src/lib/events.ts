@@ -1,4 +1,5 @@
 import { AttachmentImpl } from './attachment';
+import { toFbError } from './fb-util';
 
 import { AbstractEvents } from 'node-firebird-driver/dist/lib/impl';
 
@@ -19,7 +20,11 @@ export class EventsImpl extends AbstractEvents {
     const events = new EventsImpl(attachment);
     const { client } = attachment;
 
-    events.eventCallback = await fb.queueEvent(client.master!, attachment.attachmentHandle!, names, callBack);
+    try {
+      events.eventCallback = await fb.queueEvent(client.master!, attachment.attachmentHandle!, names, callBack);
+    } catch (e) {
+      throw toFbError(e);
+    }
 
     return events;
   }
@@ -29,7 +34,12 @@ export class EventsImpl extends AbstractEvents {
     if (this.eventCallback) {
       const { eventCallback } = this;
       this.eventCallback = undefined!;
-      await fb.cancelEvent(eventCallback);
+
+      try {
+        await fb.cancelEvent(eventCallback);
+      } catch (e) {
+        throw toFbError(e);
+      }
     }
   }
 }

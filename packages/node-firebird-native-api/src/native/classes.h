@@ -33,9 +33,9 @@ struct StatusItem
 	std::vector<StatusArg> args;
 };
 
-void parseStatus(fb::IStatus* status, std::vector<StatusItem>& items);
+std::vector<StatusItem> parseStatus(fb::IStatus* status);
 
-Napi::Value createFbError(const Napi::Env env, const std::string& message, const std::vector<StatusItem>& items);
+Napi::Error createStatusError(const Napi::Env env, const std::string& message, const std::vector<StatusItem>& items);
 
 [[noreturn]]
 void rethrowException(const Napi::Env env);
@@ -110,7 +110,7 @@ protected:
 		{
 			error = true;
 			errorMsg = formatStatus(e.getStatus());
-			parseStatus(e.getStatus(), statusItems);
+			statusItems = parseStatus(e.getStatus());
 		}
 	}
 
@@ -119,7 +119,7 @@ protected:
 		if (!error)
 			deferred.Resolve(returnLambda(Env(), ret));
 		else
-			deferred.Reject(createFbError(Env(), errorMsg, statusItems));
+			deferred.Reject(createStatusError(Env(), errorMsg, statusItems).Value());
 	}
 
 	void OnError(const Napi::Error& e) override

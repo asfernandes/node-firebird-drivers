@@ -1,4 +1,5 @@
 import { AttachmentImpl } from './attachment';
+import { toFbError } from './fb-util';
 
 import { Client, ConnectOptions, CreateDatabaseOptions } from 'node-firebird-driver';
 
@@ -31,6 +32,8 @@ export class ClientImpl extends AbstractClient {
     const status = this.master!.getStatusSync()!;
     try {
       return await action(status);
+    } catch (e) {
+      throw toFbError(e);
     } finally {
       status.disposeSync();
     }

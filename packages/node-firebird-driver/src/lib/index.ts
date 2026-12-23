@@ -491,17 +491,6 @@ export class FbError extends Error {
   get warnings(): readonly number[] {
     return this.status.filter((s) => s.type === 'warning').map((s) => s.code);
   }
-
-  /** Array of diagnostic/error message strings. */
-  get messages(): readonly string[] {
-    const list: string[] = [];
-    for (const item of this.status) {
-      for (const arg of item.args) {
-        list.push(String(arg));
-      }
-    }
-    return list;
-  }
 }
 
 export * from './error-codes';

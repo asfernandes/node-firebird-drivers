@@ -2,16 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { errorCodes, FbError } from 'node-firebird-driver';
 import { statusArgument } from '../lib/constants';
-import { FirebirdWireError, assertSuccessfulResponse, parseStatusVector } from '../lib/status';
-
-const {
-  CANCELLED: isc_cancelled,
-  DSQL_ERROR: isc_dsql_error,
-  SQLERR: isc_sqlerr,
-  DSQL_TOKEN_UNK_ERR: isc_dsql_token_unk_err,
-  RANDOM: isc_random,
-  IO_ERROR: isc_io_error,
-} = errorCodes;
+import { assertSuccessfulResponse, parseStatusVector } from '../lib/status';
 
 function int32(value: number): Buffer {
   const buffer = Buffer.alloc(4);
@@ -42,6 +33,10 @@ function interpretedArgument(value: string): Buffer[] {
   return [int32(statusArgument.interpreted), int32(buffer.length), buffer];
 }
 
+function warning(code: number): Buffer[] {
+  return [int32(statusArgument.warning), int32(code)];
+}
+
 function numberArgument(value: number): Buffer[] {
   return [int32(statusArgument.number), int32(value)];
 }
@@ -51,27 +46,27 @@ function expectFirebirdErrorMessage(buffer: Buffer, expectedMessage: string): vo
 
   try {
     assertSuccessfulResponse(status, 'Firebird operation failed');
-    throw new Error('Expected FirebirdWireError.');
+    throw new Error('Expected FbError.');
   } catch (error) {
-    expect(error).toBeInstanceOf(FirebirdWireError);
+    expect(error).toBeInstanceOf(FbError);
     expect((error as Error).message).toBe(expectedMessage);
   }
 }
 
 describe('Firebird status vectors', () => {
   test('formats cancelled operation from imported core metadata', () => {
-    expectFirebirdErrorMessage(statusVector([...gds(isc_cancelled)]), 'operation was cancelled');
+    expectFirebirdErrorMessage(statusVector([...gds(errorCodes.CANCELLED)]), 'operation was cancelled');
   });
 
   test('formats multi-line Dynamic SQL token errors from imported core metadata', () => {
     const buffer = statusVector([
-      ...gds(isc_dsql_error),
-      ...gds(isc_sqlerr),
+      ...gds(errorCodes.DSQL_ERROR),
+      ...gds(errorCodes.SQLERR),
       ...numberArgument(-104),
-      ...gds(isc_dsql_token_unk_err),
+      ...gds(errorCodes.DSQL_TOKEN_UNK_ERR),
       ...numberArgument(1),
       ...numberArgument(8),
-      ...gds(isc_random),
+      ...gds(errorCodes.RANDOM),
       ...stringArgument('select'),
     ]);
     expectFirebirdErrorMessage(
@@ -87,13 +82,44 @@ describe('Firebird status vectors', () => {
     }
 
     expect(error).toBeInstanceOf(FbError);
-    const fbError = error as FirebirdWireError;
-    expect(fbError.errors).toEqual([isc_dsql_error, isc_sqlerr, isc_dsql_token_unk_err, isc_random]);
+    const fbError = error as FbError;
+    expect(fbError.errors).toEqual([
+      errorCodes.DSQL_ERROR,
+      errorCodes.SQLERR,
+      errorCodes.DSQL_TOKEN_UNK_ERR,
+      errorCodes.RANDOM,
+    ]);
     expect(fbError.status).toEqual([
-      { type: 'error', code: isc_dsql_error, args: [] },
-      { type: 'error', code: isc_sqlerr, args: [-104] },
-      { type: 'error', code: isc_dsql_token_unk_err, args: [1, 8] },
-      { type: 'error', code: isc_random, args: ['select'] },
+      { type: 'error', code: errorCodes.DSQL_ERROR, args: [] },
+      { type: 'error', code: errorCodes.SQLERR, args: [-104] },
+      { type: 'error', code: errorCodes.DSQL_TOKEN_UNK_ERR, args: [1, 8] },
+      { type: 'error', code: errorCodes.RANDOM, args: ['select'] },
+    ]);
+  });
+
+  test('separates errors from warnings', () => {
+    const buffer = statusVector([
+      ...gds(errorCodes.RANDOM),
+      ...stringArgument('error'),
+      ...warning(errorCodes.SQLWARN),
+      ...numberArgument(301),
+    ]);
+
+    let error: unknown;
+    try {
+      assertSuccessfulResponse(parseStatusVector(buffer), 'Firebird operation failed');
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error).toBeInstanceOf(FbError);
+    const fbError = error as FbError;
+    expect(fbError.message).toBe('error');
+    expect(fbError.errors).toEqual([errorCodes.RANDOM]);
+    expect(fbError.warnings).toEqual([errorCodes.SQLWARN]);
+    expect(fbError.status).toEqual([
+      { type: 'error', code: errorCodes.RANDOM, args: ['error'] },
+      { type: 'warning', code: errorCodes.SQLWARN, args: [301] },
     ]);
   });
 
@@ -106,14 +132,14 @@ describe('Firebird status vectors', () => {
 
   test('substitutes mixed string and number template arguments', () => {
     expectFirebirdErrorMessage(
-      statusVector([...gds(isc_io_error), ...cstringArgument('open'), ...numberArgument(7)]),
+      statusVector([...gds(errorCodes.IO_ERROR), ...cstringArgument('open'), ...numberArgument(7)]),
       'I/O error during "open" operation for file "7"',
     );
   });
 
   test('uses interpreted status text as a literal decoded message', () => {
     expectFirebirdErrorMessage(
-      statusVector([...gds(isc_dsql_error), ...interpretedArgument('already formatted')]),
+      statusVector([...gds(errorCodes.DSQL_ERROR), ...interpretedArgument('already formatted')]),
       'Dynamic SQL Error\n-already formatted',
     );
   });

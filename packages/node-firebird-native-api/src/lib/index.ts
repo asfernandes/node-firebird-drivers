@@ -1,5 +1,4 @@
 import { Attachment, EventCallback, Master } from './cloop-gen';
-import { FbError } from 'node-firebird-driver';
 
 import * as os from 'os';
 
@@ -17,7 +16,6 @@ export function getDefaultLibraryFilename(): string {
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const native = require('bindings')('addon');
-native.setFbErrorConstructor(FbError);
 
 export const getMaster: (library: string) => Master = native.getMaster;
 export const disposeMaster: (master: Master) => boolean = native.disposeMaster;
@@ -31,6 +29,16 @@ export const queueEvent: (
 
 export const cancelEvent: (eventCallback: EventCallback) => Promise<void> = native.cancelEvent;
 
+/** An error or warning code of a Firebird status vector and its arguments. */
+export interface StatusItem {
+  readonly type: 'error' | 'warning';
+  readonly code: number;
+  readonly args: readonly (string | number)[];
+}
+
+/** Error thrown when a Firebird function fails. */
+export interface StatusError extends Error {
+  readonly status: readonly StatusItem[];
+}
+
 export * from './cloop-gen';
-export { errorCodes, FbError } from 'node-firebird-driver';
-export type { FbStatus } from 'node-firebird-driver';

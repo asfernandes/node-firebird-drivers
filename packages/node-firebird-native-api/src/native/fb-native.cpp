@@ -46,17 +46,9 @@ static Napi::Object initAll(Napi::Env env, Napi::Object exports);
 
 static unordered_map<Master*, Handle> masterHandles;
 static unordered_map<Handle, unsigned> handleCounters;
-static Napi::FunctionReference fbErrorConstructor;
 
 
 //----------------------------------------------------------------------------
-
-
-static void setFbErrorConstructor(const Napi::CallbackInfo& info)
-{
-	fbErrorConstructor.Reset(info[0].As<Napi::Function>());
-	fbErrorConstructor.SuppressDestruct();
-}
 
 
 string formatStatus(fb::IStatus* status)
@@ -78,7 +70,7 @@ string formatStatus(fb::IStatus* status)
 }
 
 
-static void parseStatusVector(const intptr_t* statusVector, std::vector<StatusItem>& items)
+static void parseStatusVector(const intptr_t* statusVector, vector<StatusItem>& items)
 {
 	if (!statusVector)
 		return;
@@ -118,7 +110,7 @@ static void parseStatusVector(const intptr_t* statusVector, std::vector<StatusIt
 			if (text && !items.empty())
 			{
 				StatusArg arg;
-				arg.strValue = std::string(text, length);
+				arg.strValue = string(text, length);
 				items.back().args.push_back(arg);
 			}
 		}
@@ -138,15 +130,17 @@ static void parseStatusVector(const intptr_t* statusVector, std::vector<StatusIt
 	}
 }
 
-void parseStatus(fb::IStatus* status, std::vector<StatusItem>& items)
+
+vector<StatusItem> parseStatus(fb::IStatus* status)
 {
-	if (!status)
-		return;
+	vector<StatusItem> items;
 	parseStatusVector(status->getErrors(), items);
 	parseStatusVector(status->getWarnings(), items);
+	return items;
 }
 
-static Napi::Array buildStatusArray(const Napi::Env env, const std::vector<StatusItem>& items)
+
+static Napi::Array buildStatusArray(const Napi::Env env, const vector<StatusItem>& items)
 {
 	Napi::Array array = Napi::Array::New(env, items.size());
 
@@ -173,13 +167,14 @@ static Napi::Array buildStatusArray(const Napi::Env env, const std::vector<Statu
 	return array;
 }
 
-Napi::Value createFbError(const Napi::Env env, const std::string& message, const std::vector<StatusItem>& items)
-{
-	if (!fbErrorConstructor.IsEmpty())
-		return fbErrorConstructor.New({Napi::String::New(env, message), buildStatusArray(env, items)});
 
-	return Napi::Error::New(env, message).Value();
+Napi::Error createStatusError(const Napi::Env env, const string& message, const vector<StatusItem>& items)
+{
+	auto error = Napi::Error::New(env, message);
+	error.Set("status", buildStatusArray(env, items));
+	return error;
 }
+
 
 void rethrowException(const Napi::Env env)
 {
@@ -189,9 +184,7 @@ void rethrowException(const Napi::Env env)
 	}
 	catch (const fb::FbException& e)
 	{
-		std::vector<StatusItem> items;
-		parseStatus(e.getStatus(), items);
-		throw Napi::Error(env, createFbError(env, formatStatus(e.getStatus()), items));
+		throw createStatusError(env, formatStatus(e.getStatus()), parseStatus(e.getStatus()));
 	}
 	catch (...)
 	{
@@ -628,9 +621,6 @@ static Napi::Object initAll(Napi::Env env, Napi::Object exports)
 	Napi::HandleScope scope(env);
 
 	initClasses(env, exports);
-
-	Napi::Function setFbErrorConstructorFunction = Napi::Function::New(env, setFbErrorConstructor, "setFbErrorConstructor");
-	exports.Set("setFbErrorConstructor", setFbErrorConstructorFunction);
 
 	Napi::Function getMasterFunction = Napi::Function::New(env, getMaster, "getMaster");
 	exports.Set("getMaster", getMasterFunction);
