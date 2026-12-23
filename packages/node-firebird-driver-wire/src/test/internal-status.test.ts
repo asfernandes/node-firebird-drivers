@@ -97,6 +97,27 @@ describe('Firebird status vectors', () => {
     ]);
   });
 
+  test('formats errors introduced after Firebird 3', () => {
+    expectFirebirdErrorMessage(
+      statusVector([...gds(errorCodes.ATT_SHUTDOWN), ...gds(errorCodes.ATT_SHUT_IDLE)]),
+      'connection shutdown\n-Idle timeout expired.',
+    );
+  });
+
+  test('formats server messages without a public error code', () => {
+    const dynTableDoesNotExist = 336068914;
+
+    expectFirebirdErrorMessage(
+      statusVector([
+        ...gds(errorCodes.NO_META_UPDATE),
+        ...gds(errorCodes.DSQL_GRANT_FAILED),
+        ...gds(dynTableDoesNotExist),
+        ...stringArgument('NOPE'),
+      ]),
+      'unsuccessful metadata update\n-GRANT failed\n-Table NOPE does not exist',
+    );
+  });
+
   test('separates errors from warnings', () => {
     const buffer = statusVector([
       ...gds(errorCodes.RANDOM),
