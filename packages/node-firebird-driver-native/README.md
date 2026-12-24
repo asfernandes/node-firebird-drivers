@@ -50,6 +50,27 @@ test().then(() => console.log('Finish...'));
 
 See more examples in [packages/node-firebird-driver/src/test](https://github.com/asfernandes/node-firebird-drivers/tree/master/packages/node-firebird-driver/src/test) directory.
 
+## Error handling
+
+Errors raised by Firebird are instances of `FbError`. Use its `errors` property and the `errorCodes` constants to
+identify them, instead of parsing the message:
+
+```ts
+import { errorCodes, FbError } from 'node-firebird-driver-native';
+
+try {
+  await attachment.execute(transaction, 'insert into t1 values (1, current_date)');
+} catch (e) {
+  if (e instanceof FbError && e.errors.includes(errorCodes.UNIQUE_KEY_VIOLATION)) {
+    console.log('Duplicate key');
+  } else {
+    throw e;
+  }
+}
+```
+
+The `status` property has all the error and warning codes together with their arguments.
+
 # Donation
 
 If this project help you reduce time to develop, you can show your appreciation with a donation.

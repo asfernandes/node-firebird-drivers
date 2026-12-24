@@ -15,6 +15,7 @@ import {
   Pointer,
   Provider,
   Status,
+  StatusError,
   Transaction,
   Util,
   XpbBuilder,
@@ -334,6 +335,11 @@ describe('node-firebird-native-api', () => {
               expect(error.message).toBe(
                 'Dynamic SQL Error\n' + '-SQL error code = -104\n' + '-Unexpected end of command - line 1, column 1',
               );
+              expect((error as StatusError).status).toEqual([
+                { type: 'error', code: 335544569, args: [] }, // isc_dsql_error
+                { type: 'error', code: 335544436, args: [-104] }, // isc_sqlerr
+                { type: 'error', code: 335544851, args: [1, 1] }, // isc_command_end_err2
+              ]);
             }
 
             expect(error).toBeTruthy();
@@ -382,6 +388,11 @@ describe('node-firebird-native-api', () => {
               expect(error.message).toBe(
                 'Dynamic SQL Error\n' + '-SQL error code = -104\n' + '-Unexpected end of command - line 1, column 1',
               );
+              expect((error as StatusError).status).toEqual([
+                { type: 'error', code: 335544569, args: [] }, // isc_dsql_error
+                { type: 'error', code: 335544436, args: [-104] }, // isc_sqlerr
+                { type: 'error', code: 335544851, args: [1, 1] }, // isc_command_end_err2
+              ]);
             }
 
             expect(error).toBeTruthy();

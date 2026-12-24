@@ -1,3 +1,7 @@
+## Next
+
+- Feature [#170](https://github.com/asfernandes/node-firebird-drivers/pull/170) - Add FbError class and errorCodes constants.
+
 ## Aug, 29, 2026
 
 - Fix [#177](https://github.com/asfernandes/node-firebird-drivers/issues/177) - Improve performance when fetching large result sets with the wire driver.

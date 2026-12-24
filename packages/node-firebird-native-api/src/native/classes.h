@@ -19,6 +19,24 @@ namespace fb = Firebird;
 
 std::string formatStatus(fb::IStatus* status);
 
+struct StatusArg
+{
+	bool isNumber = false;
+	std::string strValue;
+	int numValue = 0;
+};
+
+struct StatusItem
+{
+	bool isWarning = false;
+	int code = 0;
+	std::vector<StatusArg> args;
+};
+
+std::vector<StatusItem> parseStatus(fb::IStatus* status);
+
+Napi::Error createStatusError(const Napi::Env env, const std::string& message, const std::vector<StatusItem>& items);
+
 [[noreturn]]
 void rethrowException(const Napi::Env env);
 
@@ -92,6 +110,7 @@ protected:
 		{
 			error = true;
 			errorMsg = formatStatus(e.getStatus());
+			statusItems = parseStatus(e.getStatus());
 		}
 	}
 
@@ -100,7 +119,7 @@ protected:
 		if (!error)
 			deferred.Resolve(returnLambda(Env(), ret));
 		else
-			deferred.Reject(Napi::Error::New(Env(), errorMsg.c_str()).Value());
+			deferred.Reject(createStatusError(Env(), errorMsg, statusItems).Value());
 	}
 
 	void OnError(const Napi::Error& e) override
@@ -114,6 +133,7 @@ private:
 	std::function<Napi::Value (const Napi::Env, T)> returnLambda;
 	bool error = false;
 	std::string errorMsg;
+	std::vector<StatusItem> statusItems;
 	Napi::Promise::Deferred deferred;
 };
 

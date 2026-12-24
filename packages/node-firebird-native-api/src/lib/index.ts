@@ -29,4 +29,16 @@ export const queueEvent: (
 
 export const cancelEvent: (eventCallback: EventCallback) => Promise<void> = native.cancelEvent;
 
+/** An error or warning code of a Firebird status vector and its arguments. */
+export interface StatusItem {
+  readonly type: 'error' | 'warning';
+  readonly code: number;
+  readonly args: readonly (string | number)[];
+}
+
+/** Error thrown when a Firebird function fails. */
+export interface StatusError extends Error {
+  readonly status: readonly StatusItem[];
+}
+
 export * from './cloop-gen';
