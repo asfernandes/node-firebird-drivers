@@ -1065,7 +1065,10 @@ export class WireProtocol {
     );
 
     const metadataInfo = this.concatInfoBuffers([response.data, selectInfo, bindInfo]);
-    this.statementMetadata.set(statement.handle, parseStatementMetadata(metadataInfo));
+    this.statementMetadata.set(
+      statement.handle,
+      parseStatementMetadata(metadataInfo, { int64AsBigInt: this.options.int64AsBigInt }),
+    );
   }
 
   private async openOrCreateBlob(

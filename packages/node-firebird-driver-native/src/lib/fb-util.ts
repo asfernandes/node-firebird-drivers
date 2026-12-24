@@ -17,7 +17,11 @@ export function toFbError(error: unknown): unknown {
 }
 
 /** Fix metadata descriptors to types we want to read. */
-export function fixMetadata(status: fb.Status, metadata?: fb.MessageMetadata): fb.MessageMetadata | undefined {
+export function fixMetadata(
+  status: fb.Status,
+  metadata?: fb.MessageMetadata,
+  int64AsBigInt = false,
+): fb.MessageMetadata | undefined {
   if (!metadata) {
     return undefined;
   }
@@ -33,10 +37,19 @@ export function fixMetadata(status: fb.Status, metadata?: fb.MessageMetadata): f
           outBuilder.setTypeSync(status, i, sqlTypes.SQL_VARYING);
           break;
 
+        // With int64AsBigInt, keep BIGINT (scale 0) as INT64: read as bigint.
+        case sqlTypes.SQL_INT64:
+          if (int64AsBigInt && metadata.getScaleSync(status, i) === 0) {
+            break;
+          }
+          outBuilder.setTypeSync(status, i, sqlTypes.SQL_DOUBLE);
+          outBuilder.setLengthSync(status, i, 8);
+          outBuilder.setScaleSync(status, i, 0);
+          break;
+
         // Transform numeric descriptors to DOUBLE PRECISION.
         case sqlTypes.SQL_SHORT:
         case sqlTypes.SQL_LONG:
-        case sqlTypes.SQL_INT64:
         case sqlTypes.SQL_FLOAT:
           outBuilder.setTypeSync(status, i, sqlTypes.SQL_DOUBLE);
           outBuilder.setLengthSync(status, i, 8);

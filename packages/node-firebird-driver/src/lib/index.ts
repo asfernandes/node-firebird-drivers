@@ -66,6 +66,16 @@ export interface ConnectOptions {
    * Requires iconv-lite package.
    */
   charSetForNONE?: string;
+
+  /**
+   * Read BIGINT (64-bit integer, scale 0) columns and parameters as `bigint` instead of `number`.
+   *
+   * By default every integer column is read as a double, so BIGINT values beyond 2^53 lose
+   * precision. With this option, BIGINT columns are returned as `bigint` and BIGINT parameters
+   * accept `bigint`, integer `number` or integer string values. Scaled NUMERIC/DECIMAL columns
+   * stored as 64-bit integers are still read as `number`.
+   */
+  int64AsBigInt?: boolean;
 }
 
 /** DatabaseReadWriteMode enum */

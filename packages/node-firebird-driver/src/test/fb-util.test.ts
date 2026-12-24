@@ -59,4 +59,35 @@ describe('fb-util', () => {
     expect(Buffer.isBuffer(result[0])).toBe(true);
     expect(result[0]).toEqual(expected);
   });
+
+  it('reads and writes SQL_INT64 descriptors as exact bigint', async () => {
+    const descriptor: Descriptor = {
+      type: sqlTypes.SQL_INT64,
+      subType: 0,
+      charSet: 0,
+      length: 8,
+      scale: 0,
+      offset: 8,
+      nullOffset: 0,
+    };
+
+    const buffer = new Uint8Array(16);
+    const writer = createDataWriter([descriptor]);
+    const reader = createDataReader([descriptor]);
+
+    for (const [input, expected] of [
+      [9007199254740993n, 9007199254740993n],
+      [-(2n ** 63n), -(2n ** 63n)],
+      [2n ** 63n - 1n, 2n ** 63n - 1n],
+      [42, 42n],
+      [' -123456789012345678 ', -123456789012345678n],
+    ] as const) {
+      await writer({} as any, {} as any, buffer, [input]);
+      expect(await reader({} as any, {} as any, buffer)).toEqual([expected]);
+    }
+
+    await expect(writer({} as any, {} as any, buffer, [2n ** 63n])).rejects.toThrow(RangeError);
+    await expect(writer({} as any, {} as any, buffer, [1.5])).rejects.toThrow(TypeError);
+    await expect(writer({} as any, {} as any, buffer, ['12abc'])).rejects.toThrow(TypeError);
+  });
 });
